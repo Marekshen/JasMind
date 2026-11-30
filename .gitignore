@@ -1,0 +1,16 @@
+build/
+*.xcodeproj/
+*.xcworkspace/
+xcuserdata/
+DerivedData/
+.DS_Store
+.idea/
+.vscode/
+.claude/settings.local.json
+*.p8
+*.jks
+.env
+__pycache__/
+.venv/
+server/data/
+server/backups/

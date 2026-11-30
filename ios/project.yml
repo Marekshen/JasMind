@@ -1,0 +1,47 @@
+name: JasMind
+options:
+  bundleIdPrefix: net.marekshen
+  deploymentTarget:
+    iOS: "17.0"
+settings:
+  base:
+    DEVELOPMENT_TEAM: 58WP69C6GL
+    MARKETING_VERSION: 0.1.0
+    CURRENT_PROJECT_VERSION: 1
+    SWIFT_VERSION: "5.0"
+targets:
+  JasMind:
+    type: application
+    platform: iOS
+    sources:
+      - path: JasMind
+        excludes:
+          - Info.plist
+    settings:
+      base:
+        PRODUCT_NAME: JasMind
+        PRODUCT_BUNDLE_IDENTIFIER: net.marekshen.jasmind
+        INFOPLIST_FILE: JasMind/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_STYLE: Automatic
+        TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        SUPPORTS_MACCATALYST: NO
+        SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
+        SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD: NO
+    scheme:
+      testTargets:
+        - JasMindTests
+  JasMindTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: JasMindTests
+    dependencies:
+      - target: JasMind
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: net.marekshen.jasmind.tests
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGN_STYLE: Automatic
+        TARGETED_DEVICE_FAMILY: "1"

@@ -340,7 +340,7 @@ class Run:
 
     def cluster(self, leftovers: list[str], matrix: np.ndarray, index: dict) -> int:
         min_size = int(self.settings["min_cluster_size"])
-        if len(leftovers) < max(min_size, 3):
+        if len(leftovers) < max(min_size, 2):
             return 0
         from sklearn.cluster import AgglomerativeClustering
 

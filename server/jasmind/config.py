@@ -17,8 +17,8 @@ CLAUDE_EXE = os.environ.get("JASMIND_CLAUDE", "claude")
 DEFAULT_SETTINGS = {
     "engines": {"embed": "ollama", "extract": "ollama", "theme": "claude", "insight": "claude", "ask": "claude"},
     "models": {"embed": "bge-m3", "chat": "qwen3:30b-a3b", "claude": "sonnet"},
-    "assign_threshold": 0.6,
-    "min_cluster_size": 3,
+    "assign_threshold": 0.55,
+    "min_cluster_size": 2,
     "nightly_organize": "02:00",
     "nightly_backup": "03:00",
     "backup_keep": 30,

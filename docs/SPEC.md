@@ -19,7 +19,7 @@
 | 原始碼 | https://github.com/Marekshen/JasMind （public，任何 token 都不能進 repo） |
 | 發佈 | 只用 TestFlight，不上架 |
 | 使用者 | 家人各自使用，資料完全隔離（目前兩人） |
-| 後端 | Windows 電腦，Python 3 + FastAPI + SQLite + sqlite-vec |
+| 後端 | Windows 電腦，Python 3 + FastAPI + SQLite；向量以 BLOB 存在 SQLite，用 numpy 計算相似度（個人筆記量級不需要向量資料庫） |
 | 對外連線 | Cloudflare Tunnel + Cloudflare Access Service Token |
 | AI | Ollama（本機）與 Claude Code CLI（`claude -p`，使用訂閱額度，不用付費 API）。每個工作可以設定由哪一個執行 |
 
@@ -44,10 +44,10 @@ iPhone (SwiftUI + SwiftData)
   ▼
 Cloudflare Access ── 擋掉沒有 Service Token 的請求
   ▼
-Cloudflare Tunnel (cloudflared，Windows 服務)
+Cloudflare Tunnel（獨立 tunnel `jasmind`，工作排程器「JasMind Tunnel」登入時啟動）
   ▼
-JasMind Server (FastAPI，127.0.0.1:8765，Windows 服務)
-  ├─ SQLite + sqlite-vec（data/jasmind.db）
+JasMind Server（FastAPI，127.0.0.1:8765，工作排程器「JasMind Server」登入時啟動）
+  ├─ SQLite（data/jasmind.db）
   ├─ 工作佇列（整理、匯入）
   ├─ Ollama（127.0.0.1:11434）
   └─ Claude Code CLI（claude -p --output-format json）
@@ -88,7 +88,8 @@ note_analysis(note_id FK, content_hash, model, prompt_version,
               entities JSON, mood JSON, created_at,
               PRIMARY KEY(note_id, prompt_version))
 
-note_vectors(note_id, content_hash, model, embedding)    -- sqlite-vec 虛擬表
+note_vectors(note_id, content_hash, model, dim, embedding BLOB)  -- 正規化後的 float32
+note_related(note_id, related_id, score)                 -- 每則筆記最相近的 3 則
 
 themes(id TEXT PK, user_id FK, title, summary, status,   -- active / merged / archived
        model, prompt_version, member_hash, updated_at)
@@ -116,7 +117,7 @@ settings(key PK, value JSON)                             -- 每個 AI 工作用�
 
 配對流程：
 1. 在電腦執行 `jasmind pair --user <名字> --device <裝置名>`。
-2. 伺服器產生裝置 token，並在終端機與 `pair.html` 顯示 QR code，內容為：
+2. 伺服器產生裝置 token，把 QR code 存成暫存圖檔並打開，按 Enter 後刪除。內容為：
    ```json
    {"v":1,"url":"https://jasmind.marekshen.net","cfId":"...","cfSecret":"...","token":"..."}
    ```
@@ -128,7 +129,9 @@ settings(key PK, value JSON)                             -- 每個 AI 工作用�
 1. Zero Trust 控制台 → Access → Service Auth → Service Tokens → Create，名稱 `jasmind-app`，記下 Client ID 與 Client Secret（Secret 只顯示一次）。
 2. Access → Applications → Add → Self-hosted，網域 `jasmind.marekshen.net`。
 3. Policy：Action 選 Service Auth，Include 選 `jasmind-app`。
-4. 安裝 cloudflared，`cloudflared tunnel create jasmind`，把 `jasmind.marekshen.net` 指到 `http://127.0.0.1:8765`，以 `cloudflared service install` 裝成服務。
+4. `cloudflared tunnel create jasmind`，設定檔 `%USERPROFILE%\.cloudflared\jasmind.yml` 把 `jasmind.marekshen.net` 指到 `http://127.0.0.1:8765`。DNS 的 CNAME 指向 `<tunnel id>.cfargotunnel.com`。
+5. `server/scripts/install-tasks.ps1` 註冊兩個工作排程（伺服器、tunnel），登入時以無視窗方式啟動，結束後自動重啟。記錄檔在 `server/data/logs/`。
+6. Service Token 存在 `server/data/cloudflare.env`（不進 git），`jasmind pair` 會讀取並放進 QR code。
 
 ## 7. 同步協定
 
@@ -166,7 +169,7 @@ Response: { "cursor": <新游標>, "accepted": [id...], "changes": [Note...] }  
 |---|---|---|---|
 | 1. 向量化 | 每筆筆記產生 embedding | Ollama `bge-m3` | content_hash 變動 |
 | 2. 單筆萃取 | kind、gist、entities、mood，輸出 JSON | Ollama `qwen3:30b-a3b` | content_hash 或 prompt_version 變動 |
-| 3. 歸入主題 | 新筆記與既有主題中心做相似度比對，超過門檻就歸入；剩下的用 HDBSCAN 分群，產生新主題候選 | 演算法 | 有新筆記 |
+| 3. 歸入主題 | 新筆記與既有主題中心做相似度比對，超過門檻就歸入；剩下的用階層式分群（average linkage、cosine 距離，門檻與歸入相同），3 則以上的群組成為新主題 | 演算法 | 有新筆記 |
 | 4. 主題撰寫 | 主題名稱與摘要，引用來源筆記 ID | Claude | member_hash 變動 |
 | 5. 關聯與洞察 | 主題間關聯、重複、矛盾、未決問題、延伸思考、合併建議 | Claude | 有主題變動 |
 
@@ -242,7 +245,7 @@ server/               P2 開始
 - 驗收：從 Safari 分享、Siri、鎖定畫面三種方式都能新增筆記。
 
 ### P2 後端與同步
-- FastAPI、SQLite、配對指令與 QR code、Keychain、同步協定、Windows 服務、Cloudflare Tunnel 與 Access、每晚備份。
+- FastAPI、SQLite、配對指令與 QR code、Keychain、同步協定、工作排程常駐、Cloudflare Tunnel 與 Access、每晚備份。
 - 驗收：兩支手機各自配對，資料互不可見；電腦關機時手機照常記錄，開機後自動補同步。
 
 ### P3 AI 整理
@@ -252,3 +255,18 @@ server/               P2 開始
 
 ### P4 延伸
 - Obsidian 匯入與匯出、問答（向量檢索 + Claude）、心情趨勢。
+
+## 16. 電腦端操作
+
+所有指令在 `server` 資料夾執行（`jasmind.cmd` 會使用 `.venv`）：
+
+| 指令 | 用途 |
+|---|---|
+| `jasmind pair --user 爸爸 --device iPhone` | 建立使用者（不存在時）與裝置，顯示配對 QR code |
+| `jasmind users` | 列出使用者、裝置、筆記數、最後連線 |
+| `jasmind revoke <裝置 id 前幾碼>` | 撤銷裝置 |
+| `jasmind organize --user 爸爸` | 在終端機直接跑一次整理並顯示記錄 |
+| `jasmind engine` / `jasmind engine extract claude` / `jasmind engine all claude` | 查看或切換各步驟的 AI 引擎 |
+| `jasmind backup` | 立即備份 |
+
+開發：`.venv\Scripts\python -m pytest tests`。

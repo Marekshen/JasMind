@@ -20,6 +20,16 @@ final class Note {
         self.needsSync = true
         self.source = source
     }
+
+    init(dto: NoteDTO) {
+        self.id = dto.id
+        self.text = dto.text
+        self.createdAt = dto.createdAt
+        self.updatedAt = dto.updatedAt
+        self.deletedAt = dto.deletedAt
+        self.needsSync = false
+        self.source = dto.source
+    }
 }
 
 enum NoteActions {
